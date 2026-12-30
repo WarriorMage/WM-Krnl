@@ -26,9 +26,9 @@ void keyboard_main(void)
     {
         if (keyboard_buffer.size == BUFFER_SIZE)
             return;
-        uint8_t kb_value = inb(KB_DATA_PORT);
-        keyboard_buffer.data[(keyboard_buffer.rear++) % BUFFER_SIZE] = kb_value;
-        keyboard_buffer.size++;
+        uint8_t kb_value = inb(KB_DATA_PORT); // IF set to 0 in hardware interrupts
+        keyboard_buffer.data[(keyboard_buffer.rear++) % BUFFER_SIZE] = kb_value; // so protection not 
+        keyboard_buffer.size++; // really needed
     }
 }
 

@@ -6,21 +6,19 @@
 #include "process/process.h"
 #include "memory/vir_allocator.h"
 
-#define SECTORS_PER_BLOCK 8
-#define DATA_BLOCKS_PER_INODE 16
 #define WMFS_MAGIC 0x574D4653
 
 superblock_t superblock;
 uint8_t *ibitmap_cache, *dbitmap_cache;
 
 // inode size = 64 bytes, inodes per block = 4096 / 64 = 64
-// 1 inode / 16 data blocks => data_blocks data blocks = data_blocks / 16 inodes = data_blocks data
-// blocks / 16 * 64 inode blocks
-// total_blocks = data_blocks + ceil(data_blocks / 1024) + ceil(data_blocks / 32768) + ceil(ceil(data_blocks / 16) / 32768) + 1 ; order in formulae: data blocks, inode blocks, data bitmap, inode bitmap, superblock
+// 1 inode / 14 data blocks => data_blocks data blocks = data_blocks / 14 inodes = data_blocks data
+// blocks / 14 * 64 inode blocks
+// total_blocks = data_blocks + ceil(data_blocks / 896) + ceil(data_blocks / 32768) + ceil(ceil(data_blocks / 14) / 32768) + 1 ; order in formulae: data blocks, inode blocks, data bitmap, inode bitmap, superblock
 
 static uint32_t ceil_div(uint32_t top, uint32_t bottom)
 {
-    return (top / bottom) + ((top % bottom) ? 1 : 0);
+    return (top / bottom) + ((top % bottom) ? 1 : 0); // overflow safe
 }
 
 void get_block_counts(const disk_info_t *disk_info, superblock_t *superblock)
@@ -153,13 +151,13 @@ void init_wmfs(void)
     if (read_superblock->wmfs_magic != WMFS_MAGIC)
     {
         const char *format_message = "WM-Krnl requires a WMFS formatted disk, do you wish to format? (Y/y for yes, else no)";
-        __sys_print_buffer_to_vga(&(syscall_args){0, 0, (uint32_t)format_message, 0x07, string_length(format_message), 0});
+        __sys_print_buffer_to_vga(&(syscall_args){0, 0, (uint32_t)format_message, 0x07, strlen(format_message), 0});
         char choice = getchar();
 
         if (choice != 'y' && choice != 'Y')
         {
             const char *sorry = "Disk not formatted, system halted. Remove the installation media and restart the computer.";
-            __sys_print_buffer_to_vga(&(syscall_args){2, 0, (uint32_t)sorry, 0x07, string_length(sorry), 0});
+            __sys_print_buffer_to_vga(&(syscall_args){2, 0, (uint32_t)sorry, 0x07, strlen(sorry), 0});
             hard_stop();
         }
         format_wmfs();
@@ -172,7 +170,7 @@ void init_wmfs(void)
             !read_blocks(superblock.dbitmap_start_block, superblock.dbitmap_block_count, dbitmap_cache))
         {
             const char *init_fail = "Failed to initialize the bitmap caches, aborted.";
-            __sys_print_buffer_to_vga(&(syscall_args){2, 0, (uint32_t)init_fail, 0x07, string_length(init_fail), 0});
+            __sys_print_buffer_to_vga(&(syscall_args){2, 0, (uint32_t)init_fail, 0x07, strlen(init_fail), 0});
             hard_stop(); // will do something better - placeholder
         }
     }

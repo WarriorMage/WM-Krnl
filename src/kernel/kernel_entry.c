@@ -16,12 +16,12 @@
 extern char __bss_start;
 extern char __bss_end;
 
-    void clear_bss(void)
-    {
-        volatile char *bss = &__bss_start;
-        while (bss < &__bss_end)
-            *bss++ = 0;
-    }
+void clear_bss(void)
+{
+    volatile char *bss = &__bss_start;
+    while (bss < &__bss_end)
+        *bss++ = 0;
+}
 
 #define PIT_BASE_DATA 0x40
 #define PIT_COMMAND 0x43
@@ -37,14 +37,12 @@ void set_pit_frequency(uint32_t frequency)
     outb(PIT_BASE_DATA, (divisor >> 8) & 0xFF);
 }
 
-
 // ENTRY POINT!
 __attribute__((section(".bootstrap_first"))) void kernel_init(void)
 {
     setup_page_directory_bootstrap();
-    initiate_kernel_map();
     map_kernel_bootstrap();
-    init_paging();  // shouldn't return
+    init_paging(); // shouldn't return
     kernel_panic("Failed to continue after init paging.");
 }
 
@@ -71,6 +69,9 @@ __attribute__((section(".start"))) void kernel_cont(void)
 
 void kernel_main(void)
 {
+    if (!create_idle_proc()){
+        kernel_panic("Failed to create idle process.");
+    }
     create_process((program_info){100, 1});
     create_process((program_info){101, 1});
 
@@ -87,5 +88,5 @@ void kernel_main(void)
     // __sys_print_buffer_to_vga(&(syscall_args){10, 5, buf, 0x0F, sizeof("Hello World!"), NULL});
 
     set_interrupts();
-    idle_proc();
+    idle();
 }

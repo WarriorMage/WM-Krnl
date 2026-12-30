@@ -29,8 +29,8 @@ void remap_pic(void)
     outb(MASTER_DATA, MASTER_BASE);
     outb(SLAVE_DATA, SLAVE_BASE);
 
-    outb(MASTER_DATA, 0x04); // Master has 1 slave in IRQ2 (00000'1'00): bit packed
-    outb(SLAVE_DATA, 0x02);  // Slave connected to IRQ2 of master
+    outb(MASTER_DATA, 0b00000100); // Master has 1 slave in IRQ2 (00000'1'00): bit packed
+    outb(SLAVE_DATA, 0b00000010);  // Slave connected to IRQ2 of master
 
     outb(MASTER_DATA, MODE_8086);
     outb(SLAVE_DATA, MODE_8086);
@@ -67,9 +67,9 @@ void interrupt_dispatcher(uint8_t interrupt_number, uint32_t esp)
     }
     if (interrupt_number >= MASTER_BASE && interrupt_number < SLAVE_BASE + 8)
     {
-        if (interrupt_number >= SLAVE_BASE)
-            outb(SLAVE_COMMAND, EOI);
-        outb(MASTER_COMMAND, EOI);
+        if (interrupt_number >= SLAVE_BASE) // send EOI so the PIC can resolve other IRQs
+            outb(SLAVE_COMMAND, EOI);   // slave clears its appropriate IRQ line
+        outb(MASTER_COMMAND, EOI);      // master clears the cascaded IRQ line after the slave
     }
 }
 
@@ -96,9 +96,9 @@ idt_entry interrupt_descriptor_table[IDT_SIZE];
 idtr idtr_descriptor;
 
 #define KERNEL_CODE_SEGMENT 0x08
-#define INTERRUPT_GATE 0x8E
-#define TRAP_GATE 0x8F
-#define SYSCALL_GATE 0xEF
+#define INTERRUPT_GATE 0x8E         // clears IF on entering, prevents nested maskable h/w interrupts
+#define TRAP_GATE 0x8F              // does not clear IF
+#define SYSCALL_GATE 0xEF           // trap gate with DPL = 3 to allow in ring 3
 
 void fill_idt_entry(uint16_t index, uint32_t handler, uint16_t segment_selector, uint8_t type_attr)
 {

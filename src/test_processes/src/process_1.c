@@ -2,7 +2,7 @@
 #include <stdbool.h>
 #include "../lib/lib.h"
 
-void _start(void)
+__attribute__((section(".start"))) void _start(void)
 {
     uint8_t i = 0;
     for (int k = 0; k < 300; ++k)

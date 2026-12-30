@@ -7,9 +7,21 @@
 #include "memory/vir_allocator.h"
 #include "misc/utilities.h"
 
-typedef int32_t (*syscall_t)(syscall_args *);
+typedef int32_t (*syscall_t)(syscall_args *);   // int32_t (*)(syscall_args *)
+// easy way to refer to a function taking syscall args and returning a 32 bit integer: syscall_t
 
 static const syscall_t syscall_table[5] = {NULL, &__sys_exit_process, NULL, NULL, &__sys_print_buffer_to_vga};
+
+/* pushad order         ^
+push eax                |   offset: +28
+push ecx                |
+push edx                |
+push ebx                |   stack grows top to bottom so latest pushed value at bottom at lower address
+push original_esp       |
+push ebp                |
+push esi                |
+push edi                |   offset: 0
+*/
 
 // arg address returns address just under pushad in ISR
 void syscall_handler(uint32_t *arg_address)
@@ -17,7 +29,7 @@ void syscall_handler(uint32_t *arg_address)
     syscall_args arguments;
     int32_t return_value;
     uint32_t syscall_number = *(arg_address + 7); // eax
-    if (syscall_number != 1 && syscall_number != 4)   // only two defined till now
+    if (!(syscall_number == 1 || syscall_number == 4))   // only two defined till now
         return_value = -1;
     else
     {

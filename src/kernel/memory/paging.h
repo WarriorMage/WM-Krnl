@@ -4,25 +4,31 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define KERNEL_BASE 0xC0000000 // virtual kernel address
 #define PAGE_SIZE 4096
-#define PAGE_TABLE_SIZE 1024
+#define ENTRIES_PER_PAGE_TABLE (PAGE_SIZE / sizeof(page_table_entry))
+
+#define PSTACK_BASE 0xC0000000
+#define PSTACK_END 0xBFF00000 // 1 MB user stack
+
+#define KERNEL_BASE 0xC0000000 // virtual kernel address
+#define VGA_VBASE 0xFDFF8000
+
+#define PAGE_MAP_BASE 0xFF000000
+#define PAGE_MAP_END  0xFF800000
 
 #define KSTACK_END 0xFFBF0000
 #define KSTACK_BASE 0xFFC00000
 
-#define VGA_VBASE 0xFDFF8000
+#define PAGE_TABLE_BASE (page_table_entry *)0xFFC00000
+#define PAGE_DIRECTORY_ADDR (page_directory_entry *)0xFFFFF000
 
 #define IS_PRESENT 0x1
 #define IS_WRITABLE 0x2
+#define GLOBAL (1 << 8) // 0x100
 #define USER_ALLOWED 0x4
 
 #define BOOTSTRAP_DIR_ADDR 0x90000
 
-#define PAGE_MAP_BASE 0xFF000000
-#define PAGE_MAP_END  0xFF800000
-#define PAGE_DIRECTORY_ADDR (page_directory_entry *)0xFFFFF000
-#define PAGE_TABLE_BASE (page_table_entry *)0xFFC00000
 typedef uint32_t page_table_entry, page_directory_entry;
 
 typedef struct __directory_location
@@ -43,10 +49,9 @@ uint32_t load_fault_virtual_address(void);
 
 uint32_t return_page_directory(void);
 
-void initiate_kernel_map(void);
+void map_kernel_bootstrap(void);
 bool initialize_kstack_map(page_directory_entry *process_directory);
 
-void map_kernel_bootstrap(void);
 void map_kernel_into_process(page_directory_entry *process_directory);
 
 uint32_t map_page_to_frame(page_directory_entry *process_directory, uint32_t fault_address);

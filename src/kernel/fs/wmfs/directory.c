@@ -27,7 +27,7 @@ uint32_t directory_search(uint32_t inode_num, const char *target)
 
         while (read_size <= BLOCK_SIZE - sizeof(dirent_t))
         {
-            if (dir_entry->inode_number != 0 && string_length(target) == dir_entry->name_len && strncmp(dir_entry->name, target, dir_entry->name_len) == 0)
+            if (dir_entry->inode_number != 0 && strlen(target) == dir_entry->name_len && strncmp(dir_entry->name, target, dir_entry->name_len) == 0)
                 return dir_entry->inode_number;
 
             read_size += dir_entry->entry_len;

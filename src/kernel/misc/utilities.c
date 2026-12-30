@@ -5,6 +5,7 @@
 #include "drivers/keyboard.h"
 #include "memory/paging.h"
 #include "process/syscall.h"
+#include "process/process.h"
 
 void itoa(int32_t value, char *buffer)
 {
@@ -59,7 +60,7 @@ bool print_char_to_vga(uint8_t row, uint8_t col, uint8_t character, uint8_t colo
 void print_counter(void)
 {
     static uint64_t counter = 0;
-    char print_buffer[21];
+    char print_buffer[21]; // 64 bit unsigned number can take max 20 digits + 1 NUL
     itoa(counter, print_buffer);
     size_t i = 0;
     for (; print_buffer[i]; ++i)
@@ -72,19 +73,21 @@ void clear_screen(void)
     volatile unsigned short *video = (unsigned short *)VGA_PBASE;
 
     for (unsigned int i = 0; i < 80 * 25; ++i)
-        video[i] = 0x0720;
+        video[i] = 0x0720; // 0 - black bg, 7 - white fg, 20 - ascii space char
 }
 
 char getchar(void)
 {
     uint8_t keyboard_input_var;
-    keyboard_read(&keyboard_input_var);
+    keyboard_read(&keyboard_input_var); // not NULL pointer won't return false
     return scan_code_to_ascii(keyboard_input_var);
 }
 
 void kernel_panic(const char *error)
 {
     const char message[] = "KERNEL PANIC!";
+    __sys_print_buffer_to_vga(&(syscall_args){0, 0, (uint32_t)message, 0x07, strlen(message), 0});
+    __sys_print_buffer_to_vga(&(syscall_args){0, 0, (uint32_t)message, 0x07, strlen(message), 0});
     size_t i = 0;
     for (; message[i] != '\0'; ++i)
         print_char_to_vga(0, i, message[i], 0x07);
@@ -100,13 +103,12 @@ void kernel_panic(const char *error)
             ++i;
         }
     }
-    while (true)
-    {
-    }
+    hard_stop(); // better than wasting CPU cycles looping
 }
 
 int32_t __sys_print_buffer_to_vga(syscall_args *arguments)
 {
+    // undefined behaviour if values OOB
     uint8_t row = (uint8_t)arguments->arg_1;
     uint8_t col = (uint8_t)arguments->arg_2;
     const char *text = (const char *)arguments->arg_3;
@@ -114,7 +116,7 @@ int32_t __sys_print_buffer_to_vga(syscall_args *arguments)
     size_t len = (size_t)arguments->arg_5;
 
     // uint8_t row, uint8_t col, const char *text, uint8_t color, size_t len
-    if (!text)
+    if (!text || row >= 25 || col >= 80) // invalid input
         return 1;
 
     // 80 columns per row
@@ -139,19 +141,25 @@ void memcpy(void *dest, const void *src, size_t bytes)
         destination[i] = source[i];
 }
 
-unsigned int string_length(const char *string)
+unsigned int strlen(const char *str)
 {
     unsigned int length = 0;
-    while (string[length])
+    while (str[length])
         ++length;
     return length;
 }
 
 int strncmp(const char *s1, const char *s2, size_t len)
 {
+    if (len == 0)
+        return 0;
+
     size_t cmp = 0;
-    while (cmp < len && *s1 && *s1 == *s2)
-    {
+    // if NUL is in s2, no need explicit check since if *s1 != NUL, the loop ends anyways
+    // or if it is equal to NUL, the condition given for *s1 should handle it and exit the loop
+    while (cmp < len - 1 && *s1 && *s1 == *s2)
+    {   // cmp is bound to len - 1 as no matter if len place chars match or not their diff should be
+        // returned.
         ++s1;
         ++s2;
         ++cmp;
@@ -160,6 +168,7 @@ int strncmp(const char *s1, const char *s2, size_t len)
     return (unsigned char)*s1 - (unsigned char)*s2;
 }
 
+// max_len includes NUL, so max_len - 1 bytes of input allowed from the keyboard
 size_t read_line(char *buf, size_t max_len)
 {
     if (max_len == 0)

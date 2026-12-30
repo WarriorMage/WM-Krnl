@@ -125,7 +125,7 @@ $(LIBRARY): $(LIB_OBJ_SRC)
 lib: $(LIBRARY) # Build the library
  
 # -------- Disk Image --------
-$(IMAGE): $(BOOT) $(KERNEL) src/test_processes/process_1.bin src/test_processes/process_2.bin disk_setup.sh
+$(IMAGE): $(BOOT) $(KERNEL) $(wildcard $(BUILD_PROC)/bin/*.bin) disk_setup.sh
 	@bash -x disk_setup.sh
 
 # -------- Run --------

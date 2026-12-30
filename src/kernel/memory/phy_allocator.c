@@ -9,7 +9,7 @@
 #define MEMORY_MAP_BUFFER 0x5000
 bool in_bootstrap = true;
 
-extern uint32_t __kernel_start;
+extern uint32_t __kernel_start; // linker symbols
 extern uint32_t __kernel_end;
 extern uint32_t __kernel_end_lma;
 extern uint32_t __bss_start;
@@ -20,7 +20,7 @@ typedef struct memory_map_entry
     uint64_t base;
     uint64_t length;
     uint32_t type;
-    uint32_t _acpi_ext;
+    uint32_t _acpi_ext; // we have not checked if this was returned, so do NOT use
 } memory_map_entry;
 
 typedef struct usable_region
@@ -29,11 +29,12 @@ typedef struct usable_region
     uint64_t length;
 } usable_region;
 
-#define MAP_ENTRIES_BOUND 64
-memory_map_entry memory_map[MAP_ENTRIES_BOUND];
+#define MAP_ENTRIES_BOUND 64                    // WM-Krnl only supports upto MAP_ENTRIES_BOUND fragmented memory
+memory_map_entry memory_map[MAP_ENTRIES_BOUND]; // to the full extent or else some regions may be cut
 uint16_t memory_map_entry_count;
-usable_region usable_regions[MAP_ENTRIES_BOUND];
-uint16_t usable_region_count;
+usable_region usable_regions[MAP_ENTRIES_BOUND]; // i didn't know any better to do since i can't
+uint16_t usable_region_count;                    // dynamically allocate memory from heap rn, this function is necessary
+                                                 // for even setting up the heap
 
 void read_memory_map_buffer(void)
 {
@@ -43,7 +44,7 @@ void read_memory_map_buffer(void)
     for (uint16_t count = 0; count < MIN(memory_map_entry_count, MAP_ENTRIES_BOUND); ++count)
     {
         memory_map[count] = *entry;
-        if (memory_map[count].type == 1)
+        if (memory_map[count].type == 1) // 1 denotes usable, add it to the usable regions list
         {
             usable_regions[usable_region_count].base = memory_map[count].base;
             usable_regions[usable_region_count].length = memory_map[count].length;
@@ -55,7 +56,7 @@ void read_memory_map_buffer(void)
 
 uint32_t align_up(uint32_t original)
 {
-    // ChatGPT gave the idea, 4095 moves into the next page if offset not 0 else stay
+    // 4095 moves into the next page if offset not 0 else stay
     // in the same page after aligning up since it is entirely free.
     return (original + 4095) & ~0xFFF;
 }
@@ -66,8 +67,6 @@ uint32_t align_down(uint32_t original)
 }
 
 // we are using a bitmap here, free page list is another alternative.
-
-
 
 #define BITMAP_SIZE (128 * 1024) // max bitmap size in 4 GB systems
 uint8_t bitmap[BITMAP_SIZE];
@@ -105,21 +104,25 @@ void setup_allocator(void)
             bit_set(bitmap, j / PAGE_SIZE, USED);
         }
     }
-    bit_set(bitmap, BOOTSTRAP_DIR_ADDR / PAGE_SIZE, USED);
+    // bit_set(bitmap, BOOTSTRAP_DIR_ADDR / PAGE_SIZE, USED); -> not needed since i am only allocating
+    // over 1M during bootstrap, after bootstrap should not use this
+    bit_set(bitmap, 0, USED); // NULL is used for bug catching
 
-    kernel_table_pages = ((size_t)(&__kernel_end - 1) / (PAGE_SIZE * PAGE_TABLE_SIZE)) - (KERNEL_BASE / (PAGE_SIZE * PAGE_TABLE_SIZE)) + 1;
+    kernel_table_pages = ((size_t)(&__kernel_end - 1) / (PAGE_SIZE * ENTRIES_PER_PAGE_TABLE)) - (KERNEL_BASE / (PAGE_SIZE * ENTRIES_PER_PAGE_TABLE)) + 1;
 
     for (size_t i = align_down((uint32_t)&__kernel_start); i < align_up((uint32_t)&__kernel_end_lma) + (kernel_table_pages * PAGE_SIZE); i += PAGE_SIZE)
         bit_set(bitmap, i / PAGE_SIZE, USED);
-        
 }
 
 void *allocate_frame(void)
 {
-    for (size_t i = (in_bootstrap ? 0x100000 / PAGE_SIZE : 0); i < bitmap_size_in_bytes * 8; ++i)
+    // stay safe and avoid 1st MB since we allocated quite a few stuff there
+    for (size_t i = (in_bootstrap ? 0x100000 / PAGE_SIZE : 1); i < bitmap_size_in_bytes * 8; ++i)
+    // after bootstrap we don't need those structures, we shouldn't if things are correct
+    // start with 1, since we have reserved NULL for failure
     {
         if (bit_get(bitmap, i) == FREE)
-        {   
+        {
             bit_set(bitmap, i, USED);
             return (void *)(i * PAGE_SIZE);
         }
@@ -130,10 +133,9 @@ void *allocate_frame(void)
 
 bool return_frame(uint32_t frame_address)
 {
-    if ((frame_address & 0xFFF) != 0)
-        return false; // Not OS provided aligned page
+    frame_address &= ~0xFFF; // caller can give any address within the frame, align it to the frame size
 
-    if ((frame_address == BOOTSTRAP_DIR_ADDR && current_process == 0) || frame_address >= max_address || (frame_address >= align_down((uint32_t)&__kernel_start) && frame_address < (uint32_t)&__kernel_end_lma + (kernel_table_pages * PAGE_SIZE)))
+    if ((frame_address == (uint32_t)NULL || frame_address == BOOTSTRAP_DIR_ADDR && in_bootstrap) || frame_address >= max_address || (frame_address >= align_down((uint32_t)&__kernel_start) && frame_address < (uint32_t)&__kernel_end_lma + (kernel_table_pages * PAGE_SIZE)))
         return false; // bootstrap dir freeable after out of bootstrap
 
     bool returnable = false;

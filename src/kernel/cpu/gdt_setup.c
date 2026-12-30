@@ -18,14 +18,15 @@ gdt_entry global_descriptor_table[6];
 // care about 96 out 104 bytes so we pad them with zeroes.
 typedef struct tss_layout
 {
-    uint32_t padding;
+    uint32_t _padding;
     uint32_t esp0;
     uint32_t ss0;
-    uint32_t unused[23];
+    uint32_t _unused[23];
 } __attribute__((packed)) tss_layout;
 
 tss_layout task_state_segment = {0, KSTACK_BASE, 0x10, {0}};
 
+// this function assumes that entry_number does not exceed the length of gdt array
 void fill_gdt_entry(uint8_t entry_number, uint32_t base, uint32_t limit, uint8_t access, uint8_t flags)
 {
     // The mask not really required since the upper 16 bits are discarded.
@@ -42,6 +43,11 @@ void setup_gdt(void)
 {
     // Required for whatever purpose null descriptor
     global_descriptor_table[0] = (gdt_entry){0};
+
+    // Access 0x9A - Readable non conforming ring 0 code, 0x92 - Writable expand 
+    // up ring 0 data, 0xFA / 0xF2 mean the same but have the user bit enabled
+    // Flag 0x0C: 32 bit operand size, 4 KB granular segment
+
     // Kernel code segment
     fill_gdt_entry(1, 0, 0xFFFFF, 0x9A, 0x0C);
     // Kernel data segment
@@ -51,7 +57,7 @@ void setup_gdt(void)
     // User data segment
     fill_gdt_entry(4, 0, 0xFFFFF, 0xF2, 0x0C);
     // Task state segment, 9 in 0x89 = 1001: Available 32 bit TSS (11 for busy)
-    // Those 4 access bytes interpreted differently in system segments like TSS.
+    // Those 4 access bits interpreted differently in system segments like TSS.
     fill_gdt_entry(5, (uint32_t)&task_state_segment, sizeof(tss_layout) - 1, 0x89, 0x00);
 }
 

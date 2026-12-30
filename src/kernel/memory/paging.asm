@@ -10,13 +10,18 @@ extern kernel_cont2
 
 section .bootstrap
 
+BOOTSTRAP_DIR_ADDR equ 0x90000
+
 init_paging:
-    mov eax, 0x90000
-    mov cr3, eax
+    mov eax, BOOTSTRAP_DIR_ADDR
+    mov cr3, eax        ; cr3 points to the PD with phy addr    
+    mov eax, cr4
+    or eax, 0x80    ; enable bit 7 of cr4: page global enable, allows to set global flags to PTEs,
+    mov cr4, eax    ; retaining TLB entries across context switches in shared mappings
     mov eax, cr0
-    or eax, 0x8000_0000
-    mov cr0, eax
-    jmp kernel_cont
+    or eax, 0x8000_0000 ; bit 31 of cr0 initializing paging
+    mov cr0, eax    ; paging is initialized at this very moment
+    jmp kernel_cont ; identity mapping is required to execute this line
 
 section .text
 

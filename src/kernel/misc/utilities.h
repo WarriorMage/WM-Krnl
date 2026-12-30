@@ -18,7 +18,7 @@ char getchar(void);
 void kernel_panic(const char *error);
 
 int32_t __sys_print_buffer_to_vga(syscall_args *arguments);
-unsigned int string_length(const char *string);
+unsigned int strlen(const char *str);
 int strncmp(const char *s1, const char *s2, size_t len);
 void memcpy(void *dest, const void *src, size_t bytes);
 

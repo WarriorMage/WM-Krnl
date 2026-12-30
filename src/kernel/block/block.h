@@ -2,7 +2,9 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#define SECTOR_SIZE 512
 #define BLOCK_SIZE 4096
+#define SECTORS_PER_BLOCK (BLOCK_SIZE / SECTOR_SIZE)
 
 typedef struct __disk_info_t
 {
